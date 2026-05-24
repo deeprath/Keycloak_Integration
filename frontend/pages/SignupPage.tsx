@@ -1,140 +1,172 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 
-const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
-
 interface SignupPageProps {
-  onShowLogin: () => void;
+  onSuccess: () => void;
 }
 
-export const SignupPage: React.FC<SignupPageProps> = ({ onShowLogin }) => {
-  const [form, setForm] = useState({
-    first_name: '',
-    last_name: '',
+export const SignupPage: React.FC<SignupPageProps> = ({ onSuccess }) => {
+  const [formData, setFormData] = useState({
     email: '',
+    firstName: '',
+    lastName: '',
+    companyName: '',
     password: '',
-    company_name: '',
+    passwordConfirm: '',
   });
+
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const updateField = (field: keyof typeof form, value: string) => {
-    setForm((current) => ({ ...current, [field]: value }));
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
   };
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError('');
-    setMessage('');
+    setSuccess('');
+    setLoading(true);
+
+    if (formData.password !== formData.passwordConfirm) {
+      setError('Passwords do not match');
+      setLoading(false);
+      return;
+    }
 
     try {
-      const csrf = await axios.get(`${apiUrl}/auth/csrf`, { withCredentials: true });
       const response = await axios.post(
-        `${apiUrl}/auth/signup`,
-        form,
+        `${process.env.REACT_APP_API_URL}/auth/signup`,
         {
-          withCredentials: true,
-          headers: { 'X-CSRF-Token': csrf.data.csrf_token },
-        }
+          email: formData.email,
+          first_name: formData.firstName,
+          last_name: formData.lastName,
+          company_name: formData.companyName,
+          password: formData.password,
+        },
+        { withCredentials: true }
       );
 
-      setMessage(response.data?.message || 'Account created. You can now sign in.');
-      setForm({
-        first_name: '',
-        last_name: '',
-        email: '',
-        password: '',
-        company_name: '',
-      });
+      if (response.status === 201) {
+        setSuccess('Signup successful! Check your email to verify.');
+        setTimeout(() => onSuccess(), 2000);
+      }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Signup failed');
+      const errorMessage =
+        err.response?.data?.details?.message ||
+        err.response?.data?.message ||
+        'Signup failed';
+      setError(errorMessage);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="login-container">
-      <div className="login-card">
+    <div className="signup-container">
+      <div className="signup-card">
         <h1>Create Account</h1>
+        <p className="subtitle">Join us today</p>
 
         <form onSubmit={handleSignup}>
-          <div className="field-row">
+          <div className="form-row">
             <div className="form-group">
-              <label htmlFor="first_name">First name</label>
+              <label htmlFor="firstName">First Name</label>
               <input
-                id="first_name"
-                value={form.first_name}
-                onChange={(e) => updateField('first_name', e.target.value)}
+                id="firstName"
+                type="text"
+                name="firstName"
+                value={formData.firstName}
+                onChange={handleChange}
+                placeholder="John"
                 required
               />
             </div>
 
             <div className="form-group">
-              <label htmlFor="last_name">Last name</label>
+              <label htmlFor="lastName">Last Name</label>
               <input
-                id="last_name"
-                value={form.last_name}
-                onChange={(e) => updateField('last_name', e.target.value)}
+                id="lastName"
+                type="text"
+                name="lastName"
+                value={formData.lastName}
+                onChange={handleChange}
+                placeholder="Doe"
                 required
               />
             </div>
           </div>
 
           <div className="form-group">
-            <label htmlFor="company_name">Company name</label>
+            <label htmlFor="email">Email</label>
             <input
-              id="company_name"
-              value={form.company_name}
-              onChange={(e) => updateField('company_name', e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="signup_email">Email</label>
-            <input
-              id="signup_email"
+              id="email"
               type="email"
-              value={form.email}
-              onChange={(e) => updateField('email', e.target.value)}
+              name="email"
+              value={formData.email}
+              onChange={handleChange}
               placeholder="you@example.com"
               required
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="signup_password">Password</label>
+            <label htmlFor="companyName">Company</label>
             <input
-              id="signup_password"
-              type="password"
-              value={form.password}
-              onChange={(e) => updateField('password', e.target.value)}
-              minLength={12}
+              id="companyName"
+              type="text"
+              name="companyName"
+              value={formData.companyName}
+              onChange={handleChange}
+              placeholder="Your Company"
               required
             />
           </div>
 
+          <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="password">Password</label>
+              <input
+                id="password"
+                type="password"
+                name="password"
+                value={formData.password}
+                onChange={handleChange}
+                placeholder="••••••••••••"
+                required
+              />
+              <small>12+ chars, uppercase, lowercase, number, special char</small>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="passwordConfirm">Confirm</label>
+              <input
+                id="passwordConfirm"
+                type="password"
+                name="passwordConfirm"
+                value={formData.passwordConfirm}
+                onChange={handleChange}
+                placeholder="••••••••••••"
+                required
+              />
+            </div>
+          </div>
+
           {error && <div className="error-message">{error}</div>}
-          {message && <div className="success-message">{message}</div>}
+          {success && <div className="success-message">{success}</div>}
 
           <button type="submit" disabled={loading}>
-            {loading ? 'Creating account...' : 'Create Account'}
+            {loading ? 'Creating...' : 'Sign Up'}
           </button>
         </form>
 
         <div className="form-footer">
-          <p>
-            Already have an account?{' '}
-            <a href="/" onClick={(e) => {
-              e.preventDefault();
-              onShowLogin();
-            }}>
-              Sign in
-            </a>
-          </p>
+          <p>Already have an account? <a href="/login">Sign in</a></p>
         </div>
       </div>
     </div>

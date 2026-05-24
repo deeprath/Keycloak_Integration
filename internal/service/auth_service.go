@@ -83,6 +83,10 @@ func NewAuthService(cfg *config.Config, rc *redis.Client) (*AuthService, error) 
 	}, nil
 }
 
+func (s *AuthService) GetSessionTimeout() time.Duration {
+	return s.config.SessionTimeout
+}
+
 func (s *AuthService) InitiateLogin(ctx context.Context, email, ipAddress, userAgent, idpHint, redirectTo string, rememberMe bool) (string, error) {
 	codeVerifier, codeChallenge := s.generatePKCE()
 	state := s.generateRandomString(32)
