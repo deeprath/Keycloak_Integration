@@ -1,0 +1,131 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: keycloak-postgres
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - keycloak-network
+
+  keycloak:
+    image: keycloak/keycloak:23.0.1
+    container_name: keycloak-server
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak_password
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin_password
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HOSTNAME_STRICT: "false"
+      KC_PROXY: edge
+    command:
+      - start-dev
+      - --import-realm
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
+      - ./keycloak/themes:/opt/keycloak/themes:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - keycloak-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: keycloak-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --requirepass redis_password --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "redis_password", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - redis_data:/data
+    networks:
+      - keycloak-network
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: keycloak-backend
+    environment:
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8080
+      OIDC_ISSUER: http://localhost:8081/auth/realms/my-app
+      OIDC_INTERNAL_BASE_URL: http://keycloak:8080/auth
+      OIDC_CLIENT_ID: my-app-bff
+      OIDC_CLIENT_SECRET: dev-bff-client-secret-change-me
+      OIDC_REDIRECT_URI: http://localhost:8080/auth/callback
+      FRONTEND_REDIRECT_URI: http://localhost:3000
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080/auth
+      KEYCLOAK_REALM: my-app
+      KEYCLOAK_ADMIN_USER: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin_password
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: redis_password
+      REDIS_DB: 0
+      ALLOWED_ORIGINS: "http://localhost:3000,http://localhost:8080"
+      COOKIE_SECURE: "false"
+      COOKIE_SAME_SITE: Lax
+      SESSION_TIMEOUT: 168h
+      TOKEN_ENCRYPTION_KEY: ZGV2LXRva2VuLWVuY3J5cHRpb24ta2V5LTMyYnl0ZXM=
+      LOG_LEVEL: info
+    ports:
+      - "8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    restart: on-failure
+    networks:
+      - keycloak-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/auth/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  frontend:
+    image: node:22-alpine
+    container_name: keycloak-frontend
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    environment:
+      VITE_API_URL: http://localhost:8080
+    ports:
+      - "3000:3000"
+    command: sh -c "npm install && npm run dev"
+    depends_on:
+      - backend
+    networks:
+      - keycloak-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  frontend_node_modules:
+
+networks:
+  keycloak-network:
+    driver: bridge
